@@ -1,49 +1,65 @@
 import torch
 import torch.nn as nn
 import torch.optim as optim
-import transformers
 from torch.utils.data import DataLoader
-from transformers import DeepseekV3ForCausalLM, DeepseekV3Config
-from datasets import load_dataset  # Assuming you are using Hugging Face datasets
-from factory.dataset import SubsetLoader  # Import the SubsetLoader class
+from torchvision import datasets, transforms
+from transformers import GPT2LMHeadModel, AutoTokenizer
 
-# Load and preprocess the dataset using SubsetLoader
-tokenizer = transformers.AutoTokenizer.from_pretrained('gpt2')  # Load the tokenizer for your model
-dataset_loader = SubsetLoader(
-    batch_size=64,
-    sequence_length=128,  # Adjust based on your requirements
-    tokenizer=tokenizer,
-    split='train',  # Specify the split you want to load
-)
+class MNISTLoader:
+    def __init__(self, batch_size=64, train=True):
+        self.dataset = datasets.MNIST(root='./data/MNIST/raw', train=train, download=True,
+                                       transform=transforms.ToTensor())
+        self.loader = DataLoader(self.dataset, batch_size=batch_size, shuffle=True)
 
-# Create a DataLoader
+    def __iter__(self):
+        return iter(self.loader)
+
+# Load tokenizer and model
+tokenizer = AutoTokenizer.from_pretrained('gpt2')
+model = GPT2LMHeadModel.from_pretrained('gpt2')
+
+# Dataset loader
+dataset_loader = MNISTLoader(batch_size=64)
+
+# DataLoader
 train_loader = DataLoader(dataset_loader, batch_size=64)
 
-# Instantiate the model
-config = DeepseekV3Config.from_pretrained('DeepSeek-AI/DeepSeekV3')  # Load your model configuration
-model = DeepseekV3ForCausalLM(config)
-model.train()  # Set the model to training mode
+# Device
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+model.to(device)
+model.train()
 
-# Set up the optimizer and loss function
+# Optimizer and loss
 optimizer = optim.Adam(model.parameters(), lr=0.001)
-criterion = nn.CrossEntropyLoss()  # Or appropriate loss function for your task
+criterion = nn.CrossEntropyLoss()
 
 # Training loop
 num_epochs = 5
 for epoch in range(num_epochs):
+    epoch_loss = 0.0
+    batch_count = 0
+
     for batch in train_loader:
-        inputs = batch['input_ids']  # Adjust based on your dataset structure
-        labels = inputs  # Assuming labels are the same as inputs for language modeling
+        inputs, labels = batch  # Adjust based on your dataset structure
+        inputs = inputs.to(device)
+        labels = labels.to(device)
 
-        optimizer.zero_grad()  # Reset gradients
-        outputs = model(inputs)  # Forward pass
-        loss = criterion(outputs.logits.view(-1, model.config.vocab_size), labels.view(-1))  # Calculate loss
-        loss.backward()  # Backpropagation
-        optimizer.step()  # Update weights
+        optimizer.zero_grad()
+        outputs = model(inputs)
+        loss = criterion(outputs.logits.view(-1, model.config.vocab_size), labels.view(-1))
+        loss.backward()
+        optimizer.step()
 
-        print(f'Batch Loss: {loss.item():.4f}')  # Print loss for the current batch
+        epoch_loss += loss.item()
+        batch_count += 1
 
-    print(f'Epoch [{epoch+1}/{num_epochs}], Loss: {loss.item():.4f}')  # Ensure 'loss' is defined here
+    if batch_count > 0:
+        avg_loss = epoch_loss / batch_count
+        print(f'Epoch [{epoch+1}/{num_epochs}], Average Loss: {avg_loss:.4f}')
+    else:
+        print(f'Epoch [{epoch+1}/{num_epochs}], No data processed.')
 
-# Save the model
-model.save_pretrained('./models/trained-model')  # Specify where to save the model
+# Save model and tokenizer
+save_path = './models/trained-model'
+model.save_pretrained(save_path)
+tokenizer.save_pretrained(save_path)
