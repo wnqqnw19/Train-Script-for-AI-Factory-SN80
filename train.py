@@ -14,12 +14,18 @@ class MNISTLoader:
     def __iter__(self):
         return iter(self.loader)
 
+    def __len__(self):
+        return len(self.dataset)  # Return the total number of samples
+
+    def __getitem__(self, index):
+        return self.dataset[index]  # Return the data sample for the given index
+
 # Load tokenizer and model
 tokenizer = AutoTokenizer.from_pretrained('gpt2')
 model = GPT2LMHeadModel.from_pretrained('gpt2')
 
 # Dataset loader
-dataset_loader = MNISTLoader(batch_size=64)
+dataset_loader = MNISTLoader(batch_size=64)  # Use a smaller batch size
 
 # DataLoader
 train_loader = DataLoader(dataset_loader, batch_size=64)
@@ -41,8 +47,8 @@ for epoch in range(num_epochs):
 
     for batch in train_loader:
         inputs, labels = batch  # Adjust based on your dataset structure
-        inputs = inputs.to(device)
-        labels = labels.to(device)
+        inputs = inputs.to(device).long()  # Ensure inputs are LongTensor
+        labels = labels.to(device)  # Assuming labels are the same as inputs
 
         optimizer.zero_grad()
         outputs = model(inputs)
